@@ -1,0 +1,5 @@
+{"question": "What was total revenue in FY24?", "expected_page": 12, "expected_answer": "FILL_ME", "type": "table_lookup"}
+{"question": "What is the revenue growth from FY23 to FY24?", "expected_page": 12, "expected_answer": "FILL_ME", "type": "calculation"}
+{"question": "What does the revenue chart show about the trend?", "expected_page": 8, "expected_answer": "FILL_ME", "type": "chart"}
+{"question": "What are the main risk factors?", "expected_page": 5, "expected_answer": "FILL_ME", "type": "text"}
+{"question": "What is the CEO's favourite colour?", "expected_page": null, "expected_answer": "not found", "type": "unanswerable"}

@@ -1,0 +1,20 @@
+services:
+  qdrant:
+    image: qdrant/qdrant:latest
+    ports: ["6333:6333"]
+    volumes: ["qdrant_data:/qdrant/storage"]
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: cogens
+      POSTGRES_PASSWORD: cogens
+      POSTGRES_DB: cogens
+    ports: ["5432:5432"]
+    volumes: ["pg_data:/var/lib/postgresql/data"]
+
+  # Add later: redis (Arq/Celery queue), minio (object storage), langfuse (tracing)
+
+volumes:
+  qdrant_data:
+  pg_data:

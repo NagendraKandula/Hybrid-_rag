@@ -1,0 +1,10 @@
+.env
+__pycache__/
+*.pyc
+app.db
+storage/uploads/
+storage/assets/
+storage/*.duckdb
+ingestion_report/
+.pytest_cache/
+.venv/
