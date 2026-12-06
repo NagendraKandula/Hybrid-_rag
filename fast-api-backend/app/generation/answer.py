@@ -1,4 +1,4 @@
-"""Stage 7: context-aware answer generation with tools (SQL, calculator, figure inspection) + citations.
+"""Stage 7: context-aware answer generation (optional SQL / calculator / figure tools) + citations.
 Implemented as an event generator so the same logic powers /chat/ask and /chat/ask/stream."""
 from typing import Iterator
 from .. import llm
@@ -38,6 +38,18 @@ SYSTEM = (
     "2. Cite every factual claim as [file, p.N].\n"
     "3. NEVER do arithmetic yourself. Use `calculate` for any sum, difference, growth rate, margin or ratio, "
     "and `sql_query` for exact values or aggregates from tables.\n"
+    "4. Always state units and currency (e.g. 'INR crore') and the reporting period with numbers.\n"
+    "5. Be concise. Use a short table only when comparing several values."
+)
+
+
+SYSTEM_PLAIN = (
+    "You are a precise financial document analyst.\n"
+    "Rules:\n"
+    "1. Answer ONLY from CONTEXT. If it does not contain the answer, reply exactly: "
+    f"'{NOT_FOUND}'\n"
+    "2. Cite every factual claim as [file, p.N].\n"
+    "3. When you compute anything (sum, growth, margin, ratio), show the numbers you used and the formula.\n"
     "4. Always state units and currency (e.g. 'INR crore') and the reporting period with numbers.\n"
     "5. Be concise. Use a short table only when comparing several values."
 )
@@ -83,10 +95,13 @@ def answer_events(question: str, doc_ids: list[str], history: list[dict] | None 
     context = build_context(hits)
     tables = store.describe_tables(doc_ids)
 
-    # 5. generate with tools
+    # 5. generate (with SQL/calculator/figure tools, or plain retrieve-then-answer when ENABLE_TOOLS=false)
     trace: list[dict] = []
-    user = (f"QUESTION: {plan.standalone_question}\n\nAVAILABLE TABLES:\n{tables}\n\nCONTEXT:\n{context}")
-    answer = llm.chat_tools(SYSTEM, user, TOOLS, lambda n, a: _run_tool(n, a, doc_ids, trace))
+    if settings.enable_tools:
+        user = (f"QUESTION: {plan.standalone_question}\n\nAVAILABLE TABLES:\n{tables}\n\nCONTEXT:\n{context}")
+        answer = llm.chat_tools(SYSTEM, user, TOOLS, lambda n, a: _run_tool(n, a, doc_ids, trace))
+    else:
+        answer = llm.chat(SYSTEM_PLAIN, f"QUESTION: {plan.standalone_question}\n\nCONTEXT:\n{context}")
 
     # 6. verify
     grounded, unsupported = True, []

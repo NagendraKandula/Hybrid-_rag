@@ -45,10 +45,17 @@ def test_full_flow():
             body = "".join(resp.iter_text())
         assert "event: plan" in body and "event: sources" in body and "event: answer" in body and "event: done" in body
 
-        sim = c.post("/simulation/message", json={"message": "Review revenue", "documentIds": [doc_id],
-                                                  "onboardingData": {"selectedAgents": ["CFO", "CTO"]}}).json()
-        assert len(sim["rounds"]) == 2 and sim["rounds"][0]["messages"][0]["agent"] == "CFO"
-        assert sim["rounds"][0]["messages"][0]["sources"]
+        assert c.post("/simulation/message", json={"message": "x"}).status_code == 404   # agents/board removed
+        assert c.post("/board/compose", json={"documentIds": [doc_id]}).status_code == 404
+
+        # plain hybrid RAG mode: no tool calls, one answer from the retrieved context
+        from app.config import settings
+        settings.enable_tools = False
+        try:
+            p = c.post("/chat/ask", json={"question": "What is total revenue?", "documentIds": [doc_id]}).json()
+        finally:
+            settings.enable_tools = True
+        assert p["toolCalls"] == [] and p["answer"] == "stub reply" and p["citations"]
 
         assert c.delete(f"/documents/{doc_id}").status_code == 200
         assert c.get(f"/documents/{doc_id}/status").status_code == 404

@@ -8,3 +8,15 @@ storage/*.duckdb
 ingestion_report/
 .pytest_cache/
 .venv/
+
+
+**/.env
+**/.env.*
+!**/.env.example
+
+venv/
+.venv/
+__pycache__/
+*.pyc
+.git/
+.pytest_cache/

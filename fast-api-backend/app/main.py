@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from .api import board, chat, documents, retrieval, simulation
+from .api import chat, documents, retrieval
 from .config import settings
 from .db.session import init_db
 
@@ -15,11 +15,11 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="CoGens Financial RAG Backend", lifespan=lifespan)
+app = FastAPI(title="Financial Document Hybrid RAG", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in settings.cors_origins.split(",")],
                    allow_methods=["*"], allow_headers=["*"])
 
-for r in (documents.router, chat.router, retrieval.router, board.router, simulation.router):
+for r in (documents.router, chat.router, retrieval.router):
     app.include_router(r)
 
 

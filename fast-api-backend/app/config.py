@@ -1,8 +1,12 @@
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        extra="ignore",
+    )
 
     # LLM
     gemini_api_key: str = ""
@@ -11,25 +15,36 @@ class Settings(BaseSettings):
     embed_model: str = "gemini-embedding-001"
     embed_dim: int = 1536
 
-    # Stores
-    database_url: str = "sqlite:///./app.db"
-    qdrant_url: str = "http://localhost:6333"      # ":memory:" works for tests
+    # Remote Docling (IBM watsonx)
+    docling_service_url: str = ""
+    docling_service_api_key: str = ""
+    docling_timeout: float = 600.0
+
+    # Database: SQLite
+    database_url: str = "sqlite:////data/app.db"
+
+    # Qdrant Cloud
+    qdrant_url: str = ""
     qdrant_api_key: str = ""
     qdrant_collection: str = "cogens_chunks"
-    duckdb_path: str = "./storage/financial.duckdb"
-    upload_dir: str = "./storage/uploads"
-    assets_dir: str = "./storage/assets"
 
-    # App
+    # Persistent Docker storage
+    duckdb_path: str = "/data/financial.duckdb"
+    upload_dir: str = "/data/uploads"
+    assets_dir: str = "/data/assets"
+
+    # Application
     cors_origins: str = "http://localhost:3000"
     max_upload_mb: int = 25
     max_sql_rows: int = 200
 
-    # Feature switches (turn off to save cost while developing)
-    enable_ocr: bool = True              # Docling OCR for scanned pages
-    enable_vision: bool = True           # chart understanding + vision-OCR fallback
-    enable_rerank: bool = True           # cross-encoder reranker
-    enable_grounding_check: bool = True  # verify answers against context
+    # Feature switches
+    enable_ocr: bool = True
+    enable_vision: bool = True
+    enable_rerank: bool = False
+    enable_grounding_check: bool = True
+    enable_tools: bool = True
+
     rerank_model: str = "BAAI/bge-reranker-base"
 
 

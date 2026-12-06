@@ -34,7 +34,3 @@ def citations(hits: list[dict]) -> list[dict]:
         out.append(c)
     return out
 
-
-# kept for the board modules
-format_context = build_context
-sources = citations

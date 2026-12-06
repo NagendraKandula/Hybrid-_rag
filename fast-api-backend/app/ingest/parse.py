@@ -1,5 +1,6 @@
 """Stage 1-2: multimodal ingestion + preprocessing.
-PDF/DOCX -> Docling (layout, tables, figures, OCR). Scanned fallback -> vision OCR.
+PDF/DOCX -> Docling for IBM watsonx (REMOTE API: layout, tables, figures, OCR run on IBM's servers,
+nothing heavy on this machine). Scanned fallback -> vision OCR.
 Excel/CSV -> real dataframes. Output is a flat list of typed Elements."""
 import re
 import uuid
@@ -43,7 +44,7 @@ def parse_file(path: str, doc_id: str) -> ParseResult:
         print(f"[parse] docling failed: {e!r}; using fallback")
         res = _parse_fallback(path, ext)
         res.parser = "fallback"
-        res.warnings.append(f"Docling failed ({type(e).__name__}: {str(e)[:150]}); used fallback parser")
+        res.warnings.append(f"Docling service failed ({type(e).__name__}: {str(e)[:150]}); used fallback parser")
 
     if ext == ".pdf":
         res = _scanned_fallback(path, doc_id, res)
@@ -51,21 +52,35 @@ def parse_file(path: str, doc_id: str) -> ParseResult:
     return res
 
 
-# ───────────────────────── Docling (layout + tables + figures + OCR) ─────────────────────────
+# ───────────────────────── Docling for IBM watsonx (remote: layout + tables + figures + OCR) ─────────────────────────
+
+def _convert_remote(path: str):
+    """Send the file to the Docling service (IBM watsonx) and get back a DoclingDocument.
+    The SDK does submit -> poll -> download for us. pip install docling-client (light, no models)."""
+    if not settings.docling_service_url or not settings.docling_service_api_key:
+        raise RuntimeError("DOCLING_SERVICE_URL / DOCLING_SERVICE_API_KEY are not set in .env")
+    from docling.datamodel.service.options import ConvertDocumentsOptions
+    from docling.service_client import DoclingServiceClient
+
+    opts = ConvertDocumentsOptions(
+        to_formats=["json"],                 # full document structure (pages, tables, pictures)
+        do_ocr=settings.enable_ocr,
+        do_table_structure=True,
+        table_mode="accurate",
+        include_images=True,
+        images_scale=2.0,
+        image_export_mode="placeholder",        # without this, picture images are NOT in the JSON
+    )
+    with DoclingServiceClient(url=settings.docling_service_url,
+                              api_key=settings.docling_service_api_key,
+                              job_timeout=settings.docling_timeout) as client:
+        return client.convert(Path(path), options=opts).document
+
 
 def _parse_docling(path: str, doc_id: str) -> ParseResult:
-    from docling.datamodel.base_models import InputFormat
-    from docling.datamodel.pipeline_options import PdfPipelineOptions
-    from docling.document_converter import DocumentConverter, PdfFormatOption
     from docling_core.types.doc import PictureItem, TableItem
 
-    opts = PdfPipelineOptions()
-    opts.do_ocr = settings.enable_ocr
-    opts.do_table_structure = True
-    opts.generate_picture_images = True
-    opts.images_scale = 2.0
-    converter = DocumentConverter(format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=opts)})
-    doc = converter.convert(path).document
+    doc = _convert_remote(path)
 
     assets = Path(settings.assets_dir) / doc_id
     assets.mkdir(parents=True, exist_ok=True)

@@ -1,12 +1,11 @@
 # fast-api-backend: Financial Document RAG
 
 Upload PDF / DOCX / Excel / scanned PDF -> multimodal ingestion -> hybrid retrieval -> cited, calculated answers.
-Also powers the CoGens board (`/simulation/*`, `/board/compose`) with the same retrieval.
 
 ## Run
 
 ```bash
-cp .env.example .env              # set GEMINI_API_KEY (+ QDRANT_URL and QDRANT_API_KEY for Qdrant Cloud)
+cp .env.example .env              # set GEMINI_API_KEY, DOCLING_SERVICE_URL, DOCLING_SERVICE_API_KEY (+ QDRANT_URL / QDRANT_API_KEY for Qdrant Cloud)
 docker compose up -d              # Qdrant + Postgres (SQLite is the default DB, so Postgres is optional)
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
@@ -14,17 +13,32 @@ uvicorn app.main:app --reload --port 4000      # docs: http://localhost:4000/doc
 pytest -q                                      # tests run with a fake LLM and in-memory Qdrant
 ```
 
+## Remote Docling (IBM watsonx)
+
+PDF/DOCX parsing runs on IBM's servers, so no layout, OCR or table models run on your PC.
+Put your trial credentials in `.env`:
+
+```
+DOCLING_SERVICE_URL=your_service_url
+DOCLING_SERVICE_API_KEY=your_api_key
+```
+
+`ingest/parse.py` uses the official `docling-client` SDK (light: no torch). It uploads the file, waits for the job,
+downloads the result and feeds the same element-building code as before. If the keys are missing or the service
+fails, ingestion falls back to pypdf/pdfplumber (and vision OCR for scans) and shows a warning on the document.
+Your documents are sent to IBM, so check their data terms before using confidential files.
+
 ## Pipeline -> code map
 
 | Stage | What happens | File |
 |---|---|---|
-| 1 Ingestion | PDF/DOCX via Docling, Excel/CSV as dataframes | `ingest/parse.py` |
-| 2 Preprocessing | Layout, OCR (Docling + vision-OCR fallback for scans), table extraction, continued-table merge, chart understanding (vision LLM), units/currency/period metadata | `ingest/parse.py`, `ingest/enrich.py` |
+| 1 Ingestion | PDF/DOCX via Docling for IBM watsonx (remote API, runs on IBM's servers), Excel/CSV as dataframes | `ingest/parse.py` |
+| 2 Preprocessing | Layout, OCR (remote Docling + vision-OCR fallback for scans), table extraction, continued-table merge, chart understanding (vision LLM), units/currency/period metadata | `ingest/parse.py`, `ingest/enrich.py` |
 | 3 Chunking | Text: parent-child + header prefix. Table: never split, summary embedded. Figure: description embedded | `ingest/chunk.py` |
 | 4 Indexing | Dense + BM25 -> Qdrant. Tables -> real DuckDB tables. Elements/metadata -> SQL DB | `ingest/index.py`, `structured/store.py`, `ingest/pipeline.py` |
 | 5 Retrieval | Dense + BM25 + metadata filters (doc ids mandatory, fiscal year), type boost by route | `retrieval/hybrid.py`, `retrieval/understand.py` |
 | 6 Fusion + rerank | RRF in Qdrant, cross-encoder rerank, dedupe | `retrieval/hybrid.py` |
-| 7 Generation | Tool-calling LLM: `sql_query`, `calculate`, `inspect_figure`; citations; grounding check | `generation/*` |
+| 7 Generation | One LLM answer from the retrieved context, with optional `sql_query` / `calculate` / `inspect_figure` tools (`ENABLE_TOOLS`); citations; grounding check | `generation/*` |
 
 ## Endpoints
 
@@ -43,8 +57,6 @@ pytest -q                                      # tests run with a fake LLM and i
 | POST `/search` | raw retrieval with scores (debugging / evals) |
 | GET `/data/tables?documentIds=a,b` | list structured tables |
 | POST `/data/sql` | read-only SELECT over the extracted tables |
-| POST `/board/compose` | document profile + suggested board seats |
-| POST `/simulation/start \| message \| summary \| execute` | existing React contracts; `message` accepts `documentIds` |
 | GET `/health` | liveness |
 
 ## Test the ingestion on one document
@@ -78,5 +90,5 @@ The index stage also searches for phrases taken from its own chunks (a plumbing 
 - MinIO/S3 (files are on local disk under `storage/`)
 - Chat history persistence (client sends `history`)
 - Chart data is stored as JSON, not as SQL tables
-- Not tested here: real Docling parsing/OCR, the vision model, the real reranker download, live OpenAI calls.
-  Run Docling on 5 messy real PDFs first: parsing quality sets your quality ceiling.
+- Not tested here: the live IBM Docling service with a real key (tested against a local fake that follows IBM's submit, poll, result flow), the vision model, the real reranker download.
+  Run 5 messy real PDFs through it first: parsing quality sets your quality ceiling.
